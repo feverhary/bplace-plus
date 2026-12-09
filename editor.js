@@ -3563,13 +3563,21 @@
           L.data = nd;
         }
         S.origin = { x: S.origin.x + dx, y: S.origin.y + dy };
-        S.w = w; S.h = h; S.sel = null;
+        // la sélection suit le dessin quand le cadre grandit (dessin sur la carte) ; sinon elle est retirée
+        const ps = S.sel;
+        S.sel = null;
+        if (ps) {
+          const nx = ps.x - dx, ny = ps.y - dy;
+          if (nx >= 0 && ny >= 0 && nx + ps.w <= w && ny + ps.h <= h) S.sel = { ...ps, x: nx, y: ny };
+        }
+        S.w = w; S.h = h;
         resizeComp(); renderLayers(); if (S.mapBg) loadBg(); draw();
       }
       function crop() {
         if (S.floating) commitFloating();
         const r = S.sel; if (!r) return;
         resizeCanvas(r.w, r.h, true, r.x, r.y);
+        S.sel = null;
         fitView();
       }
       let modalEl = null;

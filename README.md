@@ -4,7 +4,7 @@ Extension Chrome / Opera GX qui ajoute des outils à [bplace.art](https://bplace
 
 ## Fonctionnalités
 
-- **Capture de zone** au pixel près : 1 pixel du jeu = 1 pixel dans le PNG, fond transparent, coordonnées dans le nom du fichier. Idéal pour préparer des templates dans Krita.
+- **Capture de zone** au pixel près : 1 pixel du jeu = 1 pixel dans le PNG, fond transparent, coordonnées dans le nom du fichier. Idéal pour préparer des templates dans Krita. Marche aussi dans l'archive des pixels du site, à la date choisie.
 - **Palettes Krita (.kpl)** : couleurs de base, mes couleurs débloquées, toutes les couleurs du jeu.
 - **Objectifs épinglés** : épingle des quêtes et des succès dans une petite fenêtre déplaçable. Les lieux des quêtes sont cliquables.
 - **Compteurs de template** : nombre de pixels restants sur chaque couleur en mode Peindre.
