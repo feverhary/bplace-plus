@@ -378,16 +378,20 @@
     }
     // image finale : un calque normal recouvre ce qu'il y a dessous ; un calque avec un mode de fusion
     // se mélange à ce qu'il recouvre (selon son opacité) et le résultat est ramené aux couleurs du jeu
-    function flattenLayers(layers, w, h, near) {
+    function flattenLayers(layers, w, h, near, base) {
       const out = new Uint8ClampedArray(w * h * 4), vis = layers.filter((l) => l.visible !== false && (l.opacity == null || l.opacity > 0));
+      if (base && base.length !== w * h * 4) base = null;
       const anyMode = vis.some((l) => l.mode && l.mode !== 'normal');
       if (anyMode && !near) near = makeNear(palette());
       for (let i = 0; i < out.length; i += 4) {
         if (!anyMode) { for (let k = vis.length - 1; k >= 0; k--) { const d = vis[k].data; if (d[i + 3]) { out[i] = d[i]; out[i + 1] = d[i + 1]; out[i + 2] = d[i + 2]; out[i + 3] = 255; break; } } continue; }
         let has = false, r = 0, g2 = 0, b2 = 0;
+        // ce qu'il y a déjà sur la carte sert de fond aux modes de fusion (pas recopié tel quel)
+        const onMap = !!(base && base[i + 3]);
         for (const L of vis) {
           const d = L.data; if (!d[i + 3]) continue;
           const mode = L.mode || 'normal';
+          if (mode !== 'normal' && !has && onMap) { r = base[i]; g2 = base[i + 1]; b2 = base[i + 2]; has = true; }
           if (mode === 'normal' || !has) { r = d[i]; g2 = d[i + 1]; b2 = d[i + 2]; has = true; continue; }
           const m = blendRgb(mode, [r, g2, b2], [d[i], d[i + 1], d[i + 2]]), k = L.opacity == null ? 1 : L.opacity;
           const c = near(r + (m[0] - r) * k, g2 + (m[1] - g2) * k, b2 + (m[2] - b2) * k);
@@ -1412,6 +1416,7 @@
         x1 = clamp(Math.ceil(x1), 0, S.w); y1 = clamp(Math.ceil(y1), 0, S.h);
         if (x1 <= x0 || y1 <= y0) return;
         const out = compData.data, vis = S.layers.filter((l) => l.visible && l.opacity > 0);
+        const base = vis.some((l) => l.mode && l.mode !== 'normal') ? mapBase() : null;
         for (let y = y0; y < y1; y++) {
           for (let x = x0; x < x1; x++) {
             const i = (y * S.w + x) * 4;
@@ -1420,6 +1425,13 @@
               const d = L.data;
               if (!d[i + 3]) continue;
               const o = L.opacity;
+              if (L.mode && L.mode !== 'normal' && a === 0 && base && base[i + 3]) {
+                // rien en dessous dans les calques : on fusionne avec le pixel déjà posé sur la carte
+                const m = blendRgb(L.mode, [base[i], base[i + 1], base[i + 2]], [d[i], d[i + 1], d[i + 2]]);
+                const c = nearest(base[i] + (m[0] - base[i]) * o, base[i + 1] + (m[1] - base[i + 1]) * o, base[i + 2] + (m[2] - base[i + 2]) * o);
+                if (c) { r = c.rgb[0]; gg = c.rgb[1]; b = c.rgb[2]; a = 1; }
+                continue;
+              }
               if (L.mode && L.mode !== 'normal' && a > 0) {
                 // mode de fusion : mélangé à ce qu'il recouvre, ramené à une couleur du jeu, posé opaque
                 const br0 = r / a, bg0 = gg / a, bb0 = b / a, m = blendRgb(L.mode, [br0, bg0, bb0], [d[i], d[i + 1], d[i + 2]]);
@@ -1438,6 +1450,19 @@
         fxDirty = true;
       }
       const compositeAll = () => compositeRect(0, 0, S.w, S.h);
+      // pixels de la carte sous le cadre (dessin sur la carte, ou carte en fond) : fond des modes de fusion
+      let bgDataCache = null, bgDataSrc = null;
+      function mapBase() {
+        try {
+          if (live) { refreshMapUnder(); return mapUnder && mapUnder.length === S.w * S.h * 4 ? mapUnder : null; }
+          if (S.mapBg && S.bgCanvas && S.bgCanvas.width === S.w && S.bgCanvas.height === S.h) {
+            if (bgDataSrc !== S.bgCanvas) { bgDataSrc = S.bgCanvas; bgDataCache = S.bgCanvas.getContext('2d').getImageData(0, 0, S.w, S.h).data; }
+            return bgDataCache;
+          }
+        } catch (e) {}
+        return null;
+      }
+      const hasModes = () => S.layers.some((l) => l.visible && l.mode && l.mode !== 'normal');
       /* couleurs animées sur le canvas : un masque par effet, rempli d'un reflet qui défile */
       const fxOf = new Map(pal.filter((p) => p.fx).map((p) => [(p.rgb[0] << 16) | (p.rgb[1] << 8) | p.rgb[2], p.fx]));
       let fxDirty = true, fxLast = 0, fxLayers = new Map(), fxTmp = null, fxImg = null, fxPrev = null;
@@ -1476,7 +1501,7 @@
       }
       const layer = () => S.layers[S.active];
       // image finale (opacité ignorée : un pixel visible compte en entier)
-      function flatData() { return flattenLayers(S.layers, S.w, S.h, nearest); }
+      function flatData() { return flattenLayers(S.layers, S.w, S.h, nearest, hasModes() ? mapBase() : null); }
 
       /* ---------- sélection (rectangle + masque) ---------- */
       function inSel(x, y) {
@@ -1525,7 +1550,7 @@
         const key = `${S.world}:${S.origin.x}:${S.origin.y}:${S.w}:${S.h}`;
         if (mapUnderKey === key) return;
         mapUnderKey = key; mapUnder = null;
-        A.fetchRegion(S.origin.x, S.origin.y, S.w, S.h, S.world).then((r) => { if (mapUnderKey === key && r && r.canvas && r.canvas.width === S.w && r.canvas.height === S.h) mapUnder = r.canvas.getContext('2d').getImageData(0, 0, S.w, S.h).data; }).catch(() => {});
+        A.fetchRegion(S.origin.x, S.origin.y, S.w, S.h, S.world).then((r) => { if (mapUnderKey === key && r && r.canvas && r.canvas.width === S.w && r.canvas.height === S.h) { mapUnder = r.canvas.getContext('2d').getImageData(0, 0, S.w, S.h).data; if (hasModes()) { compositeAll(); draw(); } } }).catch(() => {});
       }
       function buildUnder() {
         const n = S.w * S.h * 4, out = new Uint8ClampedArray(n);
@@ -2195,6 +2220,72 @@
           stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
         }
         return m;
+      }
+      /* baguette magique « ce qu'on voit » : calques visibles par-dessus les pixels de la carte.
+         Sur la carte, une zone de couleur peut dépasser du cadre : le cadre s'agrandit pour la contenir. */
+      let wandBusy = false;
+      async function wandOnMap(px, py, add) {
+        if (wandBusy) return;
+        wandBusy = true;
+        try {
+          // fenêtre lue sur la carte : le cadre + une marge (sur la carte seulement)
+          const M = live ? Math.max(0, Math.min(256, Math.floor((MAXS - Math.max(S.w, S.h)) / 2))) : 0;
+          const rx0 = Math.max(0, S.origin.x - M), ry0 = Math.max(0, S.origin.y - M);
+          const rw = Math.min(MAXS, S.origin.x + S.w + M - rx0), rh = Math.min(MAXS, S.origin.y + S.h + M - ry0);
+          const cx = S.origin.x + px - rx0, cy = S.origin.y + py - ry0;
+          if (cx < 0 || cy < 0 || cx >= rw || cy >= rh) return;
+          let md = null;
+          try {
+            const r = live || !S.bgCanvas ? await A.fetchRegion(rx0, ry0, rw, rh, S.world) : null;
+            const cvs = r ? r.canvas : S.bgCanvas;
+            if (cvs && cvs.width === rw && cvs.height === rh) md = cvs.getContext('2d').getImageData(0, 0, rw, rh).data;
+          } catch (err) { md = null; }
+          const comp = new Uint8ClampedArray(rw * rh * 4);
+          if (md) comp.set(md);
+          // les calques visibles passent devant la carte
+          const fx = S.origin.x - rx0, fy = S.origin.y - ry0;
+          for (const L of S.layers) {
+            if (!L.visible) continue;
+            const d = L.data;
+            for (let y = 0; y < S.h; y++) {
+              const ty = fy + y; if (ty < 0 || ty >= rh) continue;
+              for (let x = 0; x < S.w; x++) {
+                const si = (y * S.w + x) * 4; if (!d[si + 3]) continue;
+                const tx = fx + x; if (tx < 0 || tx >= rw) continue;
+                const di = (ty * rw + tx) * 4;
+                comp[di] = d[si]; comp[di + 1] = d[si + 1]; comp[di + 2] = d[si + 2]; comp[di + 3] = 255;
+              }
+            }
+          }
+          const i0 = (cy * rw + cx) * 4, t = [comp[i0], comp[i0 + 1], comp[i0 + 2], comp[i0 + 3]];
+          // zone vide : on reste dans le cadre, sinon on remplirait toute la carte autour
+          const inside = (x, y) => t[3] ? true : (x >= fx && y >= fy && x < fx + S.w && y < fy + S.h);
+          const same = (i) => (t[3] === 0 ? comp[i + 3] === 0 : comp[i + 3] && comp[i] === t[0] && comp[i + 1] === t[1] && comp[i + 2] === t[2]);
+          const m = new Uint8Array(rw * rh), stack = [cx, cy];
+          let bx0 = cx, by0 = cy, bx1 = cx, by1 = cy;
+          while (stack.length) {
+            const y = stack.pop(), x = stack.pop();
+            if (x < 0 || y < 0 || x >= rw || y >= rh || m[y * rw + x] || !inside(x, y)) continue;
+            if (!same((y * rw + x) * 4)) continue;
+            m[y * rw + x] = 1;
+            if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+            stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+          }
+          // agrandir le cadre si la zone dépasse (sur la carte)
+          if (live) growTo(rx0 + bx0 - S.origin.x, ry0 + by0 - S.origin.y, rx0 + bx1 - S.origin.x, ry0 + by1 - S.origin.y);
+          const full = new Uint8Array(S.w * S.h);
+          const ox = rx0 - S.origin.x, oy = ry0 - S.origin.y;
+          for (let y = by0; y <= by1; y++) {
+            const cyy = y + oy; if (cyy < 0 || cyy >= S.h) continue;
+            for (let x = bx0; x <= bx1; x++) {
+              if (!m[y * rw + x]) continue;
+              const cxx = x + ox; if (cxx < 0 || cxx >= S.w) continue;
+              full[cyy * S.w + cxx] = 1;
+            }
+          }
+          selFromFull(full, add);
+          draw();
+        } finally { wandBusy = false; }
       }
       function flood(px, py) {
         const L = layer(); if (!L || !S.color) return;
@@ -3126,11 +3217,16 @@
           const top = S.layers[i], bot = S.layers[i - 1];
           if (top.visible) {
             const mode = top.mode || 'normal', o = top.opacity == null ? 1 : top.opacity;
+            // calques du dessous vides à cet endroit : la fusion se fait avec la carte, comme à l'écran
+            const below = S.layers.slice(0, i - 1).filter((l) => l.visible);
+            const mbase0 = mode !== 'normal' ? mapBase() : null;
+            const mbase = mbase0 && below.length ? mbase0.map((v, q) => (below.some((l) => l.data[q - (q % 4) + 3]) ? 0 : v)) : mbase0;
             for (let p = 0; p < top.data.length; p += 4) {
               if (!top.data[p + 3]) continue;
               let c = [top.data[p], top.data[p + 1], top.data[p + 2]];
-              if (mode !== 'normal' && bot.data[p + 3]) {
-                const b0 = [bot.data[p], bot.data[p + 1], bot.data[p + 2]], m = blendRgb(mode, b0, c), q = nearest(b0[0] + (m[0] - b0[0]) * o, b0[1] + (m[1] - b0[1]) * o, b0[2] + (m[2] - b0[2]) * o);
+              const mb = mode !== 'normal' && !bot.data[p + 3] && mbase && mbase[p + 3] ? mbase : null;
+              if (mode !== 'normal' && (bot.data[p + 3] || mb)) {
+                const src = mb || bot.data, b0 = [src[p], src[p + 1], src[p + 2]], m = blendRgb(mode, b0, c), q = nearest(b0[0] + (m[0] - b0[0]) * o, b0[1] + (m[1] - b0[1]) * o, b0[2] + (m[2] - b0[2]) * o);
                 if (q) c = q.rgb;
               }
               bot.data[p] = c[0]; bot.data[p + 1] = c[1]; bot.data[p + 2] = c[2]; bot.data[p + 3] = 255;
@@ -3261,7 +3357,9 @@
           drag = null;
         } else if (tool === 'wand') {
           if (S.floating) commitFloating();
-          if (p.x >= 0 && p.y >= 0 && p.x < S.w && p.y < S.h) selFromFull(floodMask(p.x, p.y, layer().data), e.shiftKey);
+          // sur la carte (ou avec la carte en fond) : la baguette voit aussi les pixels déjà posés par les autres joueurs
+          if (live || S.mapBg) wandOnMap(p.x, p.y, e.shiftKey);
+          else if (p.x >= 0 && p.y >= 0 && p.x < S.w && p.y < S.h) selFromFull(floodMask(p.x, p.y, layer().data), e.shiftKey);
           drag = null;
         } else if (tool === 'move') {
           if (!S.floating) lift(true);
@@ -3611,9 +3709,10 @@
       async function loadBg() {
         S.bgCanvas = null;
         try { const r = await A.fetchRegion(Math.max(0, S.origin.x), Math.max(0, S.origin.y), S.w, S.h, S.world); S.bgCanvas = r.canvas; } catch (e) { S.bgCanvas = null; }
+        if (hasModes()) compositeAll();
         draw();
       }
-      function toggleMap() { S.mapBg = !S.mapBg; bar.querySelector('[data-a="map"]').classList.toggle('on', S.mapBg); if (S.mapBg && !S.bgCanvas) loadBg(); draw(); }
+      function toggleMap() { S.mapBg = !S.mapBg; bar.querySelector('[data-a="map"]').classList.toggle('on', S.mapBg); if (S.mapBg && !S.bgCanvas) loadBg(); if (hasModes()) compositeAll(); draw(); }
 
       /* ---------- export / enregistrement ---------- */
       function flatCanvas() { if (S.floating) commitFloating(); return makeCanvas(S.w, S.h, flatData()); }

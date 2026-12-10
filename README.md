@@ -1,6 +1,6 @@
 # Bplace+
 
-Extension Chrome / Opera GX qui ajoute des outils à [bplace.art](https://bplace.art).
+Extension Chrome / Opera GX / Firefox qui ajoute des outils à [bplace.art](https://bplace.art).
 
 ## Fonctionnalités
 
@@ -27,6 +27,8 @@ Chaque outil peut être activé ou désactivé dans le menu du logo bplace → *
 
 ## Installation
 
+### Chrome, Opera GX et navigateurs Chromium
+
 1. Télécharge le projet depuis https://github.com/feverhary/bplace-plus (bouton **Code → Download ZIP**, puis décompresse-le).
 2. Ouvre `opera://extensions` (Opera GX) ou `chrome://extensions` (Chrome).
 3. Active le **Mode développeur**.
@@ -36,6 +38,15 @@ Chaque outil peut être activé ou désactivé dans le menu du logo bplace → *
 Quand une nouvelle version est sur GitHub, une fenêtre s'affiche sur bplace avec le lien de téléchargement.
 
 Pour mettre à jour : remplace les fichiers du dossier, puis clique sur **Recharger** sur la carte de l'extension.
+
+### Firefox (version 128 ou plus récente)
+
+Firefox n'installe de façon permanente que les extensions signées par Mozilla. Sans signature, il y a deux façons :
+
+- **Temporaire (tous les Firefox)** : ouvre `about:debugging#/runtime/this-firefox`, clique sur **Charger un module complémentaire temporaire…** et choisis le fichier `manifest.json` du dossier `bplace-plus`. L'extension est retirée à la fermeture de Firefox.
+- **Permanente (Firefox Developer Edition ou Nightly)** : dans `about:config`, mets `xpinstall.signatures.required` à `false`, puis ouvre `about:addons` → roue dentée → **Installer un module depuis un fichier…** et choisis un zip de l'extension où `manifest.json` est à la racine (pas dans un sous-dossier).
+
+Si les outils n'apparaissent pas sur bplace : `about:addons` → Bplace+ → onglet **Permissions** → active l'accès à `bplace.art`.
 
 ## Contact
 

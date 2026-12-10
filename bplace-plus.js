@@ -498,7 +498,7 @@
     }).sort((a, b) => order[a.status] - order[b.status]);
   }
 
-  const VERSION = '3.2.2';
+  const VERSION = '3.2.3';
   const DISCORD_INVITE = 'https://discord.gg/p8FEMyrYMS';
   const DISCORD_CONTACT = 'harywayve';
   const GITHUB_URL = 'https://github.com/feverhary/bplace-plus';
@@ -1104,6 +1104,21 @@
   }
 
   const CHANGELOG = [
+    { v: '3.2.3', date: '2026-12-10',
+      fr: { t: 'Baguette magique et modes de fusion sur la carte', i: [
+        'La baguette magique de l\'éditeur prend aussi en compte les pixels déjà posés sur la carte, ceux des autres joueurs compris (dessin sur la carte ou carte en fond)',
+        'Pratique pour sélectionner un tapis rouge ou une zone déjà peinte : un clic suffit',
+        'Sur la carte, si la zone de couleur dépasse du cadre, le cadre s\'agrandit pour la contenir',
+        'Les modes de fusion des calques (incrustation, produit, etc.) se mélangent aussi avec les pixels de la carte en dessous, à l\'écran comme dans le template envoyé ou exporté',
+        'Bplace+ marche aussi sur Firefox (version 128 ou plus récente), voir l\'installation dans le README',
+      ] },
+      en: { t: 'Magic wand and blend modes on the map', i: [
+        'The editor\'s magic wand also sees the pixels already placed on the map, other players\' included (drawing on the map or map background)',
+        'Handy to select a red carpet or an area that is already painted: one click is enough',
+        'On the map, if the color area goes past the frame, the frame grows to fit it',
+        'Layer blend modes (overlay, multiply, etc.) also mix with the map pixels underneath, on screen and in the template you send or export',
+        'Bplace+ also works on Firefox (version 128 or newer), see the install steps in the README',
+      ] } },
     { v: '3.2.2', date: '2026-12-06',
       fr: { t: 'Capture dans l\'archive des pixels', i: [
         'La capture marche dans le mode Pixel archive du site : elle prend la carte à la date choisie dans la frise',
