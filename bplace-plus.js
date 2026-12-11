@@ -498,7 +498,7 @@
     }).sort((a, b) => order[a.status] - order[b.status]);
   }
 
-  const VERSION = '3.2.3';
+  const VERSION = '3.2.4';
   const DISCORD_INVITE = 'https://discord.gg/p8FEMyrYMS';
   const DISCORD_CONTACT = 'harywayve';
   const GITHUB_URL = 'https://github.com/feverhary/bplace-plus';
@@ -1104,6 +1104,13 @@
   }
 
   const CHANGELOG = [
+    { v: '3.2.4', date: '2026-12-10',
+      fr: { t: 'Dessin sur la carte plus net', i: [
+        'Plus de fines lignes blanches entre les pixels du dessin et ceux de la carte quand on se déplace : l\'éditeur utilise la même grille de pixels d\'écran que la carte',
+      ] },
+      en: { t: 'Sharper drawing on the map', i: [
+        'No more thin white lines between the drawing\'s pixels and the map\'s when moving around: the editor uses the same screen pixel grid as the map',
+      ] } },
     { v: '3.2.3', date: '2026-12-10',
       fr: { t: 'Baguette magique et modes de fusion sur la carte', i: [
         'La baguette magique de l\'éditeur prend aussi en compte les pixels déjà posés sur la carte, ceux des autres joueurs compris (dessin sur la carte ou carte en fond)',

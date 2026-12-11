@@ -1629,8 +1629,17 @@
       function fitStage() {
         if (live) setTimeout(liveSync, 50);
         dpr = window.devicePixelRatio || 1;
-        cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
-        cv.style.width = `${innerWidth}px`; cv.style.height = `${innerHeight}px`;
+        let w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr), cw = innerWidth, ch = innerHeight;
+        // sur la carte : même grille de pixels d'écran que la carte du site, sinon des fentes apparaissent
+        // entre les pixels du dessin et ceux de la carte quand on se déplace
+        const mc = live && A.map() && A.map().getCanvas ? A.map().getCanvas() : null;
+        if (mc && mc.width && mc.height) {
+          const r = mc.getBoundingClientRect();
+          if (Math.abs(r.left) < 0.5 && Math.abs(r.top) < 0.5 && r.width > 0 && r.height > 0) { w = mc.width; h = mc.height; cw = r.width; ch = r.height; }
+        }
+        if (cv.width !== w) cv.width = w;
+        if (cv.height !== h) cv.height = h;
+        cv.style.width = `${cw}px`; cv.style.height = `${ch}px`;
         draw();
       }
       // zone libre pour le dessin : l'écran moins les panneaux rangés sur les bords
@@ -1698,6 +1707,7 @@
         ui.classList.toggle('live', live);
         document.documentElement.classList.toggle('bpe-live', live);
         bar.querySelector('[data-a="map"]').classList.toggle('on', live);
+        fitStage();
         if (live) { m.on('move', liveSync); if (fit) liveFit(); else liveSync(); }
         else if (picking) endPick(null);
         else { if (m) m.off('move', liveSync); fitView(); }
@@ -1719,8 +1729,8 @@
 
       let hover = null, ants = 0, preview = null, lassoPts = null, checkPat = null;
       function draw() {
-        const W = cv.width / dpr, H = cv.height / dpr;
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const W = parseFloat(cv.style.width) || cv.width / dpr, H = parseFloat(cv.style.height) || cv.height / dpr;
+        g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
         g.clearRect(0, 0, W, H);
         const z = S.zoom, x = S.ox, y = S.oy, dw = S.w * z, dh = S.h * z;
         const vx0 = Math.max(x, 0), vy0 = Math.max(y, 0), vx1 = Math.min(x + dw, W), vy1 = Math.min(y + dh, H);
