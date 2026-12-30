@@ -35,9 +35,9 @@ Chaque outil peut être activé ou désactivé dans le menu du logo bplace → *
 4. Clique sur **Charger l'extension non empaquetée** et choisis le dossier `bplace-plus`.
 5. Recharge bplace.art.
 
-Quand une nouvelle version est sur GitHub, une fenêtre s'affiche sur bplace avec le lien de téléchargement.
+Quand une nouvelle version est sur GitHub, une fenêtre s'affiche sur bplace. Clique sur **Mettre à jour** : Bplace+ télécharge la nouvelle version, remplace ses fichiers et recharge bplace tout seul. La première fois, choisis le dossier `bplace-plus` (celui qui contient `manifest.json`) et autorise l'accès ; ensuite c'est un seul clic.
 
-Pour mettre à jour : remplace les fichiers du dossier, puis clique sur **Recharger** sur la carte de l'extension.
+Mise à jour à la main (Firefox, ou si besoin) : remplace les fichiers du dossier, puis clique sur **Recharger** sur la carte de l'extension.
 
 ### Firefox (version 128 ou plus récente)
 

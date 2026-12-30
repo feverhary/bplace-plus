@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bplace+ · Mise à jour</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="update.css">
+</head>
+<body>
+  <main class="card">
+    <header class="hd">
+      <img class="lg" src="icons/icon128.png" alt="">
+      <div class="tx">
+        <b id="title">Bplace+</b>
+        <span id="versions"></span>
+      </div>
+    </header>
+
+    <p id="status" class="status"></p>
+
+    <div id="bar" class="bar" hidden><i id="fill"></i></div>
+
+    <ol id="steps" class="steps" hidden></ol>
+
+    <div class="row">
+      <button id="go" class="btn" type="button" hidden><span class="hl"></span><span id="goText"></span></button>
+      <a id="zip" class="btn" hidden target="_blank" rel="noopener"><span class="hl"></span><span id="zipText"></span></a>
+    </div>
+
+    <footer class="ft">
+      <button id="change" class="lnk" type="button" hidden></button>
+      <a id="zipLink" class="lnk" target="_blank" rel="noopener" hidden></a>
+      <a class="lnk" href="https://github.com/feverhary/bplace-plus" target="_blank" rel="noopener">GitHub</a>
+    </footer>
+  </main>
+  <script src="update.js"></script>
+</body>
+</html>

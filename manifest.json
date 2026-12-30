@@ -1,11 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Bplace+",
-  "version": "3.2.5",
+  "version": "3.2.6",
   "description": "Capture de zone, palettes .kpl et suivi de quête pour bplace.art",
   "host_permissions": [
-    "https://bplace.art/*"
+    "https://bplace.art/*",
+    "https://codeload.github.com/*"
   ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
   "content_scripts": [
     {
       "matches": [

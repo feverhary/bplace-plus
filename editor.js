@@ -71,6 +71,7 @@
       dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
       crop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg>',
       resize: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M3 9h18"/></svg>',
+      bgck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h8V4M12 20v-8h8" fill="currentColor" fill-opacity=".35" stroke="none"/></svg>',
       map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>',
       flipH: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8 7L3 12l5 5V7zM16 7l5 5-5 5V7z"/></svg>',
       flipV: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z"/></svg>',
@@ -1035,7 +1036,7 @@
       barBtn('undo', I.undo, `${T('edUndo')} (Ctrl+Z)`); barBtn('redo', I.redo, `${T('edRedo')} (Ctrl+Y)`); sep();
       barBtn('import', I.image, T('edImport')); barBtn('canvas', I.resize, T('edCanvas')); barBtn('crop', I.crop, T('edCrop')); sep();
       barBtn('scale', I.scale, `${T('edTransform')} (Ctrl+T)`); barBtn('flipH', I.flipH, T('edFlipH')); barBtn('flipV', I.flipV, T('edFlipV')); barBtn('rotate', I.rotate, T('edRotate')); sep();
-      barBtn('map', I.map, T('edLive')); sep();
+      barBtn('map', I.map, T('edLive')); const bgBtn = barBtn('bg', I.bgck, T('edBg')); sep();
       const layoutBtn = barBtn('layout', I.pencil, `${T('edLayoutEdit')} (Tab)`);
       barBtn('help', I.keys, `${T('edShortcuts')} (?)`);
       const zoomEl = el('div', 'bpe-zoom'); zoomEl.innerHTML = '<button data-a="zout">−</button><span></span><button data-a="zin">+</button>'; bar.appendChild(zoomEl);
@@ -1043,13 +1044,29 @@
         const b = e.target.closest('[data-a]'); if (!b) return;
         const a = b.dataset.a;
         if (a === 'undo') undo(); else if (a === 'redo') redo(); else if (a === 'import') fileIn.click();
-        else if (a === 'canvas') canvasDialog(); else if (a === 'crop') crop(); else if (a === 'map') setLive(!live);
+        else if (a === 'canvas') canvasDialog(); else if (a === 'crop') crop(); else if (a === 'map') setLive(!live); else if (a === 'bg') setBg(BG.mode === 'check' ? 'solid' : 'check');
         else if (a === 'flipH' || a === 'flipV' || a === 'rotate') transform(a);
         else if (a === 'scale') startTransform();
         else if (a === 'help') toggleHelp();
         else if (a === 'layout') setLayoutEdit(!ui.classList.contains('edit-layout'));
         else if (a === 'zin' || a === 'zout') zoomAt(a === 'zin' ? 1.25 : 0.8, innerWidth / 2, innerHeight / 2);
       });
+
+      // fond du canvas hors carte : damier ou couleur unie (clic droit sur le bouton : choisir la couleur)
+      const BG = { mode: 'check', color: '#ffffff' };
+      try { Object.assign(BG, JSON.parse(localStorage.getItem('bplus:edBg') || '{}')); } catch (e) {}
+      const bgPick = el('input'); bgPick.type = 'color'; bgPick.className = 'bpe-bgpick'; bgPick.value = /^#[0-9a-f]{6}$/i.test(BG.color) ? BG.color : '#ffffff';
+      bgBtn.appendChild(bgPick);
+      function setBg(mode, color) {
+        BG.mode = mode; if (color) BG.color = color;
+        try { localStorage.setItem('bplus:edBg', JSON.stringify(BG)); } catch (e) {}
+        bgBtn.classList.toggle('on', BG.mode === 'solid'); bgBtn.style.setProperty('--bgc', BG.color);
+        draw();
+      }
+      bgBtn.classList.toggle('on', BG.mode === 'solid'); bgBtn.style.setProperty('--bgc', BG.color);
+      bgBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); bgPick.click(); });
+      bgPick.addEventListener('click', (e) => e.stopPropagation());
+      bgPick.addEventListener('input', () => setBg('solid', bgPick.value));
 
       /* boutons à droite (style du site) */
       const tr = $('.bpe-tr');
@@ -1979,7 +1996,8 @@
         }
         g.save();
         g.beginPath(); g.rect(x, y, dw, dh); g.clip();
-        if (!live && vx1 > vx0 && vy1 > vy0) {
+        if (!live && vx1 > vx0 && vy1 > vy0 && BG.mode === 'solid') { g.fillStyle = BG.color; g.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0); }
+        else if (!live && vx1 > vx0 && vy1 > vy0) {
           const ck = Math.max(8, z >= 8 ? z : 8);
           if (!checkPat || checkPat.ck !== ck) {
             const pc = makeCanvas(Math.ceil(ck * 2), Math.ceil(ck * 2)), px = pc.getContext('2d');
@@ -3575,7 +3593,8 @@
         cv.setPointerCapture(e.pointerId);
         beginGroup();
         let p = toPx(e.clientX, e.clientY);
-        if (e.button === 1) { e.preventDefault(); if (!picking) pick(p.x, p.y, true); return; }
+        // clic molette maintenu : déplace la vue (la carte en mode carte) ; un simple clic molette garde la pipette
+        if (e.button === 1) { e.preventDefault(); drag = { tool: 'pan', mid: true, start: p, last: p, ox: S.ox, oy: S.oy }; cv.style.cursor = 'grabbing'; return; }
         const ar = S.refEdit ? refAct() : null;
         if (!picking && !spacePan && e.button === 0 && ar && ar.visible) {
           const r = ar, id = hitHandle(r, e.clientX, e.clientY);
@@ -3709,6 +3728,11 @@
       const upInner = () => {
         if (!drag) return;
         const d = drag; drag = null;
+        if (d.mid) {
+          cv.style.cursor = '';
+          if (!picking && Math.hypot(d.last.sx - d.start.sx, d.last.sy - d.start.sy) < 4) pick(d.start.x, d.start.y, true);
+          draw(); return;
+        }
         if (d.tool === '__refsize' || d.tool === '__refmove' || d.tool === '__scale' || d.tool === '__textmove') { draw(); if (textEd) textEd.ta.focus(); return; }
         if (d.tool === '__pick') { const r = pickRect; endPick(r && (r.w > 1 || r.h > 1) ? r : { x: d.start.x, y: d.start.y, w: 1, h: 1 }); return; }
         if (d.tool === 'pencil' || d.tool === 'eraser') { endStroke(); refreshThumbs(); }
@@ -4556,6 +4580,9 @@
     .bpe-bb:disabled { opacity: .3; cursor: default; }
     .bpe-bb.on { background: rgb(48 86 255 / .12); color: #3056ff; }
     .bpe-bsep { width: 1px; height: 24px; margin: 0 4px; background: rgba(0,0,0,.08); }
+    .bpe-bb[data-a="bg"] { position: relative; }
+    .bpe-bb[data-a="bg"].on::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--bgc, #fff); box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(0,0,0,.25); }
+    .bpe-bgpick { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
     .bpe-zoom { display: flex; align-items: center; height: 40px; margin-left: 4px; border-radius: 99px; background: rgba(0,0,0,.04); }
     .bpe-zoom button { width: 34px; height: 40px; border: 0; background: none; font: 800 18px Satoshi, sans-serif; color: rgba(0,0,0,.55); cursor: pointer; }
     .bpe-zoom span { min-width: 52px; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
