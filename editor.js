@@ -1104,13 +1104,49 @@
         toolsEl.appendChild(b);
       }
       const optsEl = $('.bpe-opts');
-      optsEl.innerHTML = `<button class="bpe-bchip"><canvas width="40" height="16"></canvas><span></span></button><div class="bpe-size"><span class="lb"></span><button data-s="-1">−</button><b></b><button data-s="1">+</button></div><label class="bpe-fillopt"><input type="checkbox"><span></span></label><div class="bpe-gopts"></div><div class="bpe-topts"></div>`;
+      optsEl.innerHTML = `<button class="bpe-bchip"><canvas width="40" height="16"></canvas><span></span></button><div class="bpe-size"><span class="lb"></span><button data-s="-1">−</button><b></b><button data-s="1">+</button></div><label class="bpe-fillopt"><input type="checkbox"><span></span></label><div class="bpe-gopts"></div><div class="bpe-topts"></div><div class="bpe-fopts"></div>`;
       optsEl.querySelector('.lb').textContent = T('edSize');
       const bchip = optsEl.querySelector('.bpe-bchip');
       bchip.onclick = () => { setFold('brushes', false); const pb = PANES.brushes; pb.scrollIntoView({ block: 'nearest' }); const g2 = pb.querySelector('.bpe-bgrid .on'); if (g2) g2.scrollIntoView({ block: 'nearest' }); pb.classList.remove('flash'); void pb.offsetWidth; pb.classList.add('flash'); };
-      optsEl.querySelector('.bpe-fillopt span').textContent = T('edFilled');
+      optsEl.querySelector(':scope > .bpe-fillopt span').textContent = T('edFilled');
       optsEl.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { S.size = clamp(S.size + +b.dataset.s, 1, 24); paintTools(); draw(); }; });
-      optsEl.querySelector('.bpe-fillopt input').onchange = (e) => { S.filled = e.target.checked; };
+      optsEl.querySelector(':scope > .bpe-fillopt input').onchange = (e) => { S.filled = e.target.checked; };
+      /* ---------- sceau : regarder le calque actif ou tous les calques visibles ---------- */
+      S.fillAll = false;
+      S.fillSel = false;
+      try { S.fillAll = localStorage.getItem('bplus:edFillAll') === '1'; } catch (e) {}
+      try { S.fillSel = localStorage.getItem('bplus:edFillSel') === '1'; } catch (e) {}
+      const fopts = optsEl.querySelector('.bpe-fopts');
+      function renderFillOpts() {
+        fopts.innerHTML = '';
+        const w = el('div', 'bpe-seg');
+        w.title = T('edFillFromHint');
+        for (const [all, tk] of [[false, 'edFillLayer'], [true, 'edFillAll']]) {
+          const b = el('button', S.fillAll === all ? 'on' : '');
+          b.innerHTML = '<span></span>';
+          b.querySelector('span').textContent = T(tk);
+          b.onclick = () => {
+            S.fillAll = all;
+            try { localStorage.setItem('bplus:edFillAll', all ? '1' : '0'); } catch (e) {}
+            renderFillOpts();
+          };
+          w.appendChild(b);
+        }
+        fopts.appendChild(w);
+
+        // remplir toute la sélection, ou seulement la zone où on clique
+        const sel = el('label', 'bpe-fillopt');
+        sel.title = T('edFillSelHint');
+        sel.innerHTML = '<input type="checkbox"><span></span>';
+        sel.querySelector('span').textContent = T('edFillSel');
+        sel.querySelector('input').checked = S.fillSel;
+        sel.querySelector('input').onchange = (e) => {
+          S.fillSel = e.target.checked;
+          try { localStorage.setItem('bplus:edFillSel', S.fillSel ? '1' : '0'); } catch (e2) {}
+        };
+        fopts.appendChild(sel);
+      }
+      renderFillOpts();
       /* ---------- dégradés : des réglages rangés comme des pinceaux ----------
          auto  : de la couleur principale à la secondaire, en N couleurs du jeu
          fade  : tes couleurs puis le transparent au bout (N couleurs + transparent)
@@ -1202,12 +1238,13 @@
         const brush = ['pencil', 'eraser', 'line', 'rect', 'ellipse'].includes(S.tool);
         const shape = S.tool === 'rect' || S.tool === 'ellipse';
         optsEl.querySelector('.bpe-size').hidden = !brush;
-        optsEl.querySelector('.bpe-fillopt').hidden = !shape;
+        optsEl.querySelector(':scope > .bpe-fillopt').hidden = !shape;
         bchip.hidden = !(S.tool === 'pencil' || S.tool === 'eraser' || S.tool === 'line');
         if (typeof paintChip === 'function') paintChip();
         gopts.hidden = S.tool !== 'gradient';
         topts.hidden = S.tool !== 'text';
-        optsEl.hidden = !brush && S.tool !== 'gradient' && S.tool !== 'text';
+        fopts.hidden = S.tool !== 'fill';
+        optsEl.hidden = !brush && S.tool !== 'gradient' && S.tool !== 'text' && S.tool !== 'fill';
         if (typeof resolveOverlaps === 'function' && PANES) applyAll();
         ui.dataset.tool = S.tool;
       }
@@ -2560,18 +2597,64 @@
           draw();
         } finally { wandBusy = false; }
       }
-      function flood(px, py) {
-        const L = layer(); if (!L || !S.color) return;
+      // image de ce qu'on voit : les calques visibles l'un sur l'autre
+      // (sur la carte, les pixels de la carte sont dessous)
+      async function visibleImage() {
+        const W = S.w, H = S.h, out = new Uint8ClampedArray(W * H * 4);
+        if (live) {
+          try {
+            const r = await A.fetchRegion(S.origin.x, S.origin.y, W, H, S.world);
+            if (r && r.canvas.width === W && r.canvas.height === H) out.set(r.canvas.getContext('2d').getImageData(0, 0, W, H).data);
+          } catch (e) {}
+        }
+        for (const L of S.layers) {
+          if (!L.visible) continue;
+          const d = L.data;
+          for (let i = 0; i < d.length; i += 4) {
+            if (!d[i + 3]) continue;
+            out[i] = d[i]; out[i + 1] = d[i + 1]; out[i + 2] = d[i + 2]; out[i + 3] = 255;
+          }
+        }
+        return out;
+      }
+
+      let floodBusy = false;
+      async function flood(px, py) {
+        const L = layer(); if (!L || !S.color || floodBusy) return;
         if (px < 0 || py < 0 || px >= S.w || py >= S.h || !inSel(px, py)) return;
-        const tr = !!S.color.transparent, c = tr ? [0, 0, 0] : S.color.rgb, i0 = (py * S.w + px) * 4, d = L.data;
-        if (tr ? !d[i0 + 3] : d[i0 + 3] === 255 && d[i0] === c[0] && d[i0 + 1] === c[1] && d[i0 + 2] === c[2]) return;
-        const m = floodMask(px, py, d);
+        const tr = !!S.color.transparent, c = tr ? [0, 0, 0] : S.color.rgb, d = L.data;
+
+        // la zone à remplir : toute la sélection, ou la zone lue sur le calque actif / sur tous les calques visibles
+        let m;
+        if (S.fillSel && S.sel) {
+          m = new Uint8Array(S.w * S.h).fill(1);
+        } else if (S.fillAll) {
+          floodBusy = true;
+          try { m = floodMask(px, py, await visibleImage()); } finally { floodBusy = false; }
+          if (layer() !== L) return;
+        } else {
+          m = floodMask(px, py, d);
+        }
+
+        // ce pixel sera-t-il changé ?
+        const changes = (x, y) => {
+          if (!m[y * S.w + x] || !inSel(x, y)) return false;
+          const i = (y * S.w + x) * 4;
+          if (L.lockA && (tr || !d[i + 3])) return false;
+          if (tr) return d[i + 3] !== 0;
+          return !(d[i + 3] === 255 && d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2]);
+        };
+
+        // rien à changer : pas d'étape d'annulation vide
+        let any = false;
+        for (let y = 0; y < S.h && !any; y++) for (let x = 0; x < S.w; x++) if (changes(x, y)) { any = true; break; }
+        if (!any) return;
+
         beginStroke();
         let minX = px, minY = py, maxX = px, maxY = py;
         for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) {
-          if (!m[y * S.w + x] || !inSel(x, y)) continue;
+          if (!changes(x, y)) continue;
           const i = (y * S.w + x) * 4;
-          if (L.lockA && (tr || !d[i + 3])) continue;
           if (tr) d[i + 3] = 0; else { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; }
           if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
         }
@@ -3630,7 +3713,7 @@
           if (S.floating) commitFloating();
           if (!S.color) { drag = null; return; }
           gradPrev = null; previewGradient(p, p);
-        } else if (tool === 'fill') { if (S.floating) commitFloating(); flood(p.x, p.y); drag = null; refreshThumbs(); }
+        } else if (tool === 'fill') { if (S.floating) commitFloating(); drag = null; flood(p.x, p.y).then(() => { refreshThumbs(); draw(); }); }
         else if (tool === 'picker') { pick(p.x, p.y); drag = null; }
         else if (tool === 'select') { if (S.floating) commitFloating(); if (!e.shiftKey) S.sel = null; drag.sx = clamp(p.x, 0, S.w); drag.sy = clamp(p.y, 0, S.h); drag.base = S.sel; }
         else if (tool === 'lasso') { if (S.floating) commitFloating(); if (!e.shiftKey) S.sel = null; lassoPts = [p.fx, p.fy]; }
@@ -4672,6 +4755,10 @@
     .bpe-seg.wrap button { flex: 1 0 calc(50% - 4px); }
     .bpe-gopts { display: flex; align-items: center; gap: 8px; }
     .bpe-gopts[hidden] { display: none; }
+    .bpe-fopts { display: flex; align-items: center; gap: 12px; }
+    .bpe-opts.vert .bpe-fopts { flex-direction: column; }
+    .bpe-fopts[hidden] { display: none; }
+    .bpe-fopts .bpe-seg button { flex: none; padding: 0 12px; white-space: nowrap; }
     .bpe-gopts .bpe-seg button { flex: none; padding: 0 10px; }
     .bpe-ramp { display: flex; height: 22px; border-radius: 7px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
     .bpe-ramp span { width: 14px; height: 100%; }
